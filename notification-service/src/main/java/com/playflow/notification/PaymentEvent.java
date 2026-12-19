@@ -3,5 +3,6 @@ package com.playflow.notification;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-public record PaymentEvent(String transactionId, Long senderId, Long receiverId, BigDecimal amount,
-                           String status, String description, Instant createdAt) {}
+public record PaymentEvent(String eventId, String transactionId, String eventType, Instant occurredAt,
+                           Long senderId, Long receiverId, BigDecimal amount, String status,
+                           String description, int schemaVersion, long eventSequence, String correlationId) {}

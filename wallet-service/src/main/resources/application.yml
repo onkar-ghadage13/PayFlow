@@ -1,0 +1,23 @@
+server:
+  port: ${SERVER_PORT:8084}
+  error:
+    include-message: always
+spring:
+  application:
+    name: wallet-service
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:payflow_wallets}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${DB_USER:payflow_wallet}
+    password: ${DB_PASSWORD:payflow-wallet-local}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-init-sql: SET time_zone = '+00:00'
+  jpa:
+    open-in-view: false
+  flyway:
+    user: ${MIGRATION_DB_USER:${DB_USER:payflow_wallet}}
+    password: ${MIGRATION_DB_PASSWORD:${DB_PASSWORD:payflow-wallet-local}}
+    enabled: true
+    locations: classpath:db/migration/mysql
+app:
+  internal-token: ${PAYFLOW_INTERNAL_TOKEN:local-internal-token-change-before-deployment}

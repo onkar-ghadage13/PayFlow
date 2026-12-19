@@ -38,8 +38,9 @@ public class InsightsController {
         LocalDate monthStart = today.withDayOfMonth(1);
         LocalDate yearStart = today.withDayOfYear(1);
 
+        jdbc.update("INSERT IGNORE INTO insight_spending_limits (user_id) VALUES (?)", userId);
         Map<String,Object> limitsRow = jdbc.queryForMap(
-                "SELECT daily_limit, monthly_limit FROM spending_limits WHERE user_id=?", userId);
+                "SELECT daily_limit, monthly_limit FROM insight_spending_limits WHERE user_id=?", userId);
         BigDecimal dailyLimit = (BigDecimal) limitsRow.get("daily_limit");
         BigDecimal monthlyLimit = (BigDecimal) limitsRow.get("monthly_limit");
 
@@ -51,7 +52,7 @@ public class InsightsController {
         LocalDate from = start(selected, today);
         LocalDate to = nextStart(selected, from);
         List<Map<String,Object>> categoryRows = jdbc.queryForList(
-                "SELECT category, SUM(amount) AS amount FROM payments WHERE sender_id=? AND status='SUCCESS' AND category<>'Wallet' AND created_at>=? AND created_at<? GROUP BY category ORDER BY amount DESC",
+                "SELECT category, SUM(amount) AS amount FROM insight_transactions WHERE sender_id=? AND status='SUCCESS' AND category<>'Wallet' AND occurred_at>=? AND occurred_at<? GROUP BY category ORDER BY amount DESC",
                 userId, timestamp(from), timestamp(to));
         Map<String,BigDecimal> categories = new LinkedHashMap<>();
         BigDecimal periodSpent = BigDecimal.ZERO;
@@ -75,7 +76,8 @@ public class InsightsController {
         result.put("period", selected);
         result.put("totalSpent", periodSpent);
         result.put("categoryTotals", categories);
-        result.put("transactions", List.of());
+        result.put("transactions", jdbc.queryForList("SELECT transaction_id AS transactionId,sender_id AS senderId,receiver_id AS receiverId,amount,status,description,category,occurred_at AS createdAt FROM insight_transactions WHERE (sender_id=? OR receiver_id=?) AND occurred_at>=? AND occurred_at<? ORDER BY occurred_at DESC LIMIT 50",
+                userId, userId, timestamp(from), timestamp(to)));
         result.put("suggestion", suggestion);
         result.put("insightSource", gemini.isConfigured() ? "gemini-or-fallback" : "local-budget-analysis");
         result.put("dailyLimit", dailyLimit);
@@ -93,6 +95,21 @@ public class InsightsController {
         return result;
     }
 
+    @GetMapping("/daily")
+    public Map<String,Object> daily(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        return summary(authorization, "day");
+    }
+
+    @GetMapping("/monthly")
+    public Map<String,Object> monthly(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        return summary(authorization, "month");
+    }
+
+    @GetMapping("/yearly")
+    public Map<String,Object> yearly(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        return summary(authorization, "year");
+    }
+
     @GetMapping("/categories")
     public Map<String,BigDecimal> categories(@RequestHeader(value = "Authorization", required = false) String authorization,
                                              @RequestParam(defaultValue = "month") String period) {
@@ -104,8 +121,7 @@ public class InsightsController {
     private Long authenticatedUserId(String authorization) {
         try {
             if (authorization == null || !authorization.startsWith("Bearer ")) throw new IllegalArgumentException("Missing bearer token");
-            String email = jwt.subject(authorization.substring(7));
-            return jdbc.queryForObject("SELECT id FROM users WHERE LOWER(email)=LOWER(?)", Long.class, email);
+            return jwt.userId(authorization.substring(7));
         } catch (RuntimeException error) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Valid sign-in required");
         }
@@ -113,13 +129,13 @@ public class InsightsController {
 
     private BigDecimal totalSpent(Long userId, LocalDate from, LocalDate to) {
         BigDecimal value = jdbc.queryForObject(
-                "SELECT COALESCE(SUM(amount),0) FROM payments WHERE sender_id=? AND status='SUCCESS' AND category<>'Wallet' AND created_at>=? AND created_at<?",
+                "SELECT COALESCE(SUM(amount),0) FROM insight_transactions WHERE sender_id=? AND status='SUCCESS' AND category<>'Wallet' AND occurred_at>=? AND occurred_at<?",
                 BigDecimal.class, userId, timestamp(from), timestamp(to));
         return value == null ? BigDecimal.ZERO : value;
     }
 
     private BigDecimal totalReceived(Long userId, LocalDate from, LocalDate to) {
-        return total("SELECT COALESCE(SUM(amount),0) FROM payments WHERE receiver_id=? AND sender_id<>? AND status='SUCCESS' AND category<>'Wallet' AND created_at>=? AND created_at<?",
+        return total("SELECT COALESCE(SUM(amount),0) FROM insight_transactions WHERE receiver_id=? AND sender_id<>? AND status='SUCCESS' AND category<>'Wallet' AND occurred_at>=? AND occurred_at<?",
                 userId, from, to);
     }
 
@@ -131,7 +147,7 @@ public class InsightsController {
     private List<Map<String,Object>> dailyTrend(Long userId, LocalDate from, LocalDate to) {
         List<Map<String,Object>> result = new ArrayList<>();
         Map<LocalDate,BigDecimal> byDay = new HashMap<>();
-        jdbc.query("SELECT DATE(created_at) AS spent_day, SUM(amount) AS amount FROM payments WHERE sender_id=? AND status='SUCCESS' AND category<>'Wallet' AND created_at>=? AND created_at<? GROUP BY DATE(created_at)",
+        jdbc.query("SELECT DATE(occurred_at) AS spent_day, SUM(amount) AS amount FROM insight_transactions WHERE sender_id=? AND status='SUCCESS' AND category<>'Wallet' AND occurred_at>=? AND occurred_at<? GROUP BY DATE(occurred_at)",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> byDay.put(rs.getDate("spent_day").toLocalDate(), rs.getBigDecimal("amount")), userId, timestamp(from), timestamp(to));
         for (LocalDate day = from; day.isBefore(to); day = day.plusDays(1)) {
             result.add(Map.of("date", day.toString(), "amount", byDay.getOrDefault(day, BigDecimal.ZERO)));

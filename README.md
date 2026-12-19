@@ -1,50 +1,61 @@
 # PayFlow
 
-PayFlow is a digital wallet application with user management, wallets, transfers, notifications, payment journey tracking, a transaction dashboard, and spending insights. The workspace contains a Spring Boot payment core plus independently runnable notification and insights services, with a React/Vite frontend.
+PayFlow is a demo wallet and transaction platform built to demonstrate idempotent payment processing, double-entry wallet journals, asynchronous Kafka events, transaction recovery, and spending insights. The gateway, transfers, top-ups, and withdrawals are simulated; the application does not move real bank or UPI funds.
 
-## Project layout
+## Services
 
-```text
-PlayFlow/
-├── backend/                 Spring Boot payment core: users, wallets, payments, tracking
-├── notification-service/    Kafka consumer that persists in-app notifications
-├── insights-service/        Gemini-powered classification and spending summaries
-├── frontend/                React + Vite single-page application
-├── docs/                    Architecture, API, and data model notes
-├── docker-compose.yml       Optional MySQL + backend + frontend stack
-└── pom.xml                  IntelliJ/Maven workspace aggregator
+| Service | Port | Owns |
+|---|---:|---|
+| User Service | 8083 | Authentication, JWT, profiles, roles, phone directory; `payflow_users` |
+| Wallet Service | 8084 | AVAILABLE/HOLD wallets, balanced ledger, reserve/settle/release, demo funding; `payflow_wallets` |
+| Payment/Transfer Service | 8086 | Idempotency, saga, mock gateway, PayRescue, outbox; `payflow_payments` |
+| Transaction Service | 8085 | Kafka-fed history and payment journey; `payflow_transactions` |
+| Notification Service | 8081 | In-app notifications and event deduplication; `payflow_notifications` |
+| Insights Service | 8082 | Spending read model, limits, daily/monthly/yearly analysis, optional Gemini; `payflow_insights` |
+| Compatibility API | 8087 | Auth/profile/recipient REST facade; no payment or wallet database access |
+
+Payment Service commits payment state and an outbox record together. Its publisher sends each event to `payflow.payment.events`, keyed by transaction ID. Transaction, Insights, and Notification use separate consumer groups. Consumer writes deduplicate by event ID; Transaction and Insights ignore stale event sequences. The frontend sends commands to Payment Service and reads history/journeys from Transaction Service.
+
+## Run the project
+
+Use Java 17, Maven 3.9+, Node.js, and Docker Compose.
+
+1. Open the root folder or `pom.xml` in IntelliJ IDEA and select JDK 17.
+2. Copy `.env.example` to `.env` and set local secrets. Keep the shared JWT and internal-service tokens identical across services.
+3. From the project root, run `docker compose up --build` and wait for the health checks.
+4. Open `http://localhost:3000`; register two demo users, add simulated wallet funds, and send a transfer.
+
+For local processes, run the six service applications on the ports above, plus the compatibility API on 8087. Run MySQL and Kafka first and set the environment values from `.env.example`. Vite proxies `/payment-api` to 8086 and `/transaction-api` to 8085.
+
+### Windows local run (without Docker)
+
+1. In PowerShell at the project root, run `Set-ExecutionPolicy -Scope Process Bypass` if Windows blocks local scripts, then `./scripts/start-local.ps1 -KeepRunning`.
+2. The launcher uses a running MySQL on port 3306. If none is available, it creates a separate, loopback-only MySQL data directory in `data/mysql-local-v2` on port 3307; this does not touch the installed MySQL data. It creates PayFlow's demo schemas/accounts, formats Kafka storage only on first use, builds/tests the Spring applications, and launches all seven APIs plus Vite. Open `http://localhost:5173`.
+3. Keep the PowerShell window open with `-KeepRunning` while testing. For a freshly initialized local database, MySQL Workbench connects to `127.0.0.1:3307` as `root` with a blank password; this instance is bound to localhost for demo use only. Logs are in `data/logs`.
+
+To have the launcher provision schemas/accounts, use `./scripts/start-local.ps1 -ProvisionDatabase`; it prompts for the MySQL root password. To avoid rebuilding after a successful package, use `./scripts/start-local.ps1 -SkipBuild`. If a port-conflict message appears, stop that specific old app in IntelliJ before rerunning; the launcher never kills unrelated processes. This project requires JDK 17; the launcher selects an installed JDK 17 automatically.
+
+On an existing MySQL volume, apply [provision-isolated-service-users.sql](/D:/project/PlayFlow/mysql/migration/provision-isolated-service-users.sql) as MySQL root before starting the services. User and Wallet migrations import legacy data, and Transaction Service imports legacy transactions and journey history. Do not delete the MySQL volume during migration.
+
+## PayRescue demo scenarios
+
+Choose a scenario on the Send money screen:
+
+- Immediate success settles the reserved amount.
+- Delayed success remains pending until the mock gateway confirms it.
+- Decline once retries the same transaction ID.
+- Immediate failure releases HOLD only after explicit FAILED confirmation.
+- No response remains held and moves to MANUAL_REVIEW after the configured deadline.
+- Late success remains held until the mock gateway confirms success.
+
+If the gateway result is UNKNOWN, the system never releases funds just because the deadline passed. Review [PROJECT_AUDIT.md](/D:/project/PlayFlow/PROJECT_AUDIT.md), [docs/service-contracts.md](/D:/project/PlayFlow/docs/service-contracts.md), and [docs/roadmap.md](/D:/project/PlayFlow/docs/roadmap.md) for service details and verification status.
+
+## Verify locally
+
+```powershell
+mvn test
+cd frontend
+npm run build
 ```
 
-The root Maven aggregator imports the backend and both independently runnable Spring Boot services. The payment core publishes payment events to Kafka after its MySQL transaction commits. Notification service consumes those events and writes in-app notifications; insights service consumes them to classify descriptions and provides the insights REST endpoint. All services currently use the same MySQL schema for this starter deployment. JWTs are checked by the core API and insights API.
-
-## Run from IntelliJ IDEA
-
-1. Open the `PlayFlow` folder, or open its root `pom.xml`, in IntelliJ IDEA and set Java 17.
-2. Start MySQL and Kafka dependencies with `docker compose up -d db kafka`.
-3. Run `PayFlowApplication` with `DB_HOST=localhost`, `DB_PORT=3306`, `DB_NAME=payflow`, `DB_USER=payflow`, `DB_PASSWORD=payflow-local`, `KAFKA_BOOTSTRAP_SERVERS=localhost:29092`, and a shared `PAYFLOW_JWT_SECRET`. MySQL is the default and only database; Flyway creates its schema on first startup.
-4. Run `NotificationApplication` and `InsightsApplication` from their respective modules with the same MySQL/Kafka settings. Set `GEMINI_API_KEY` on InsightsApplication to enable Gemini.
-5. In `frontend`, run `npm install` once, then `npm run dev`; open the URL Vite prints (usually `http://localhost:5173`).
-
-The login screen's “Failed to fetch” message means the frontend cannot reach the API; start the Spring Boot app on port 8080. When Kafka was downloaded and started separately (outside Docker), set `KAFKA_BOOTSTRAP_SERVERS=localhost:9092` for all three Spring Boot run configurations; Docker Compose uses host port `29092` and its containers use `kafka:9092`.
-
-The dashboard reads the signed-in user's actual wallet and payment records. A new user's wallet starts at ₹0 and their editable spending targets start at ₹5,000/day and ₹50,000/month. Use **Wallet → Add money** for a simulated credit, then make transfers to populate the dashboard. In **Insights**, adjust the daily/monthly limits, review outgoing transfers and incoming transfers separately, and see seven-day spend trends. Spending at 80% of a target is marked near-limit; reaching or exceeding it triggers a budget warning and suggestion. Wallet top-ups do not count as spending, and the app does not block transfers when a budget is exceeded. Deposits are simulated and do not move real money.
-
-To bootstrap an administrator locally, register the account first, set `PAYFLOW_ADMIN_EMAIL` to that account's email in the backend run configuration, then restart Spring Boot and sign in again. The Admin page and `/api/admin/**` routes are restricted to ADMIN users. In Docker Compose, set `PAYFLOW_ADMIN_EMAIL` before starting or restart the backend after registering that account.
-
-## Optional Docker stack (MySQL)
-
-From the project root, set optional `GEMINI_API_KEY` and `PAYFLOW_ADMIN_EMAIL`, then run `docker compose up --build` and open `http://localhost:3000`. Compose starts MySQL, Kafka, the payment core, notification service, insights service, and the Nginx frontend. Local-only defaults are provided for `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `PAYFLOW_JWT_SECRET`; set your own values before using this outside local development. Keep the JWT secret identical for the payment core and insights service.
-
-## Implemented first phase
-
-- User registration, login, profile, JWT authentication, and personal wallet creation.
-- Wallet balance, simulated add-money and withdrawal flows.
-- User-to-user transfers with an idempotency key and atomic wallet updates.
-- Transaction history, payment journey events, and in-app notifications.
-- Transaction dashboard, editable daily/monthly spending limits, transfer-in/out summaries, seven-day trends, and category-based day/month/year insights.
-
-Failed transfers caused by insufficient balance are recorded with a failure journey and Kafka-generated notification. Retrying the same idempotency key returns the same result; reusing it with different payment details is rejected. Notification read states and dashboard failed counts are available. With `GEMINI_API_KEY`, Insights service classifies successful payment descriptions and generates personalized summaries for day/month/year totals, including daily/monthly limit context. Without a key or when Gemini is unavailable, it uses local description rules and budget-based guidance. When configured, transaction descriptions and aggregated spending totals are sent to Google's Gemini API for these features.
-
-Real payments still require integration with an appropriate regulated payment provider. The current services share one MySQL schema; fully isolated per-service databases and an outbox/reconciliation pipeline are future hardening work.
-
-See [docs/architecture.md](docs/architecture.md), [docs/api.md](docs/api.md), and [docs/data-model.md](docs/data-model.md) for the project details. Reconciliation, payment failure recovery, isolated per-service databases, a durable outbox, and deployment hardening remain future phases.
+Docker-based MySQL/Kafka integration checks must be run on a host with Docker. The project is a local portfolio demo, not a production money-transfer system.

@@ -21,9 +21,9 @@ public final class ApiDtos {
     public record AuthResponse(String token,UserView user) {}
     public record WalletView(Long userId,BigDecimal balance,String currency) {}
     public record AmountRequest(@NotNull @DecimalMin("0.01") @Digits(integer=17,fraction=2) BigDecimal amount) {}
-    public record TransferRequest(@NotNull Long receiverId,@NotNull @DecimalMin("0.01") @Digits(integer=17,fraction=2) BigDecimal amount,@Size(max=1000) String description) {}
-    public record PaymentView(String transactionId,Long senderId,Long receiverId,BigDecimal amount,String status,String description,String category,Instant createdAt) {}
-    public record PaymentEvent(String transactionId,Long senderId,Long receiverId,BigDecimal amount,String status,String description,Instant createdAt) {}
+    public record TransferRequest(@NotNull Long receiverId,@NotNull @DecimalMin("0.01") @Digits(integer=17,fraction=2) BigDecimal amount,@Size(max=1000) String description,String gatewayScenario) {}
+    public record PaymentView(String transactionId,Long senderId,Long receiverId,BigDecimal amount,String status,String description,String category,Instant createdAt,String gatewayStatus) {}
+    public record PaymentEvent(String eventId,String transactionId,String eventType,Instant occurredAt,Long senderId,Long receiverId,BigDecimal amount,String status,String description,int schemaVersion) {}
     public record JourneyView(String stage,String note,Instant occurredAt) {}
     public record RecoveryView(String transactionId,String failureReason,String action,String recommendation,boolean automated) {}
     public record ReconciliationItem(String code,String transactionId,String detail) {}

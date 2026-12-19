@@ -7,10 +7,21 @@ services:
       MYSQL_USER: payflow
       MYSQL_PASSWORD: ${DB_PASSWORD:-payflow-local}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-payflow-root-local}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-payflow-user-local}
+      USER_MIGRATION_DB_PASSWORD: ${USER_MIGRATION_DB_PASSWORD:-payflow-user-migrator-local}
+      WALLET_DB_PASSWORD: ${WALLET_DB_PASSWORD:-payflow-wallet-local}
+      WALLET_MIGRATION_DB_PASSWORD: ${WALLET_MIGRATION_DB_PASSWORD:-payflow-wallet-migrator-local}
+      TRANSACTION_DB_PASSWORD: ${TRANSACTION_DB_PASSWORD:-payflow-transaction-local}
+      TRANSACTION_MIGRATION_DB_PASSWORD: ${TRANSACTION_MIGRATION_DB_PASSWORD:-payflow-transaction-migrator-local}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payflow-payment-local}
+      PAYMENT_MIGRATION_DB_PASSWORD: ${PAYMENT_MIGRATION_DB_PASSWORD:-payflow-payment-migrator-local}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-payflow-notification-local}
+      INSIGHTS_DB_PASSWORD: ${INSIGHTS_DB_PASSWORD:-payflow-insights-local}
     ports:
       - "3306:3306"
     volumes:
       - payflow-mysql:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
@@ -46,22 +57,142 @@ services:
       context: ./backend
     restart: unless-stopped
     environment:
-      DB_HOST: db
-      DB_PORT: 3306
-      DB_NAME: payflow
-      DB_USER: payflow
-      DB_PASSWORD: ${DB_PASSWORD:-payflow-local}
       PAYFLOW_JWT_SECRET: ${PAYFLOW_JWT_SECRET:-local-development-secret-change-before-deployment}
       PAYFLOW_ADMIN_EMAIL: ${PAYFLOW_ADMIN_EMAIL:-}
       PAYFLOW_FRONTEND_ORIGIN: http://localhost:3000
+      USER_SERVICE_URL: http://user-service:8083
+      PAYFLOW_INTERNAL_TOKEN: ${PAYFLOW_INTERNAL_TOKEN:-local-internal-token-change-before-deployment}
+    ports:
+      - "8087:8087"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8087'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: payflow_users
+      DB_USER: payflow_user
+      DB_PASSWORD: ${USER_DB_PASSWORD:-payflow-user-local}
+      MIGRATION_DB_USER: payflow_user_migrator
+      MIGRATION_DB_PASSWORD: ${USER_MIGRATION_DB_PASSWORD:-payflow-user-migrator-local}
+      PAYFLOW_JWT_SECRET: ${PAYFLOW_JWT_SECRET:-local-development-secret-change-before-deployment}
+      PAYFLOW_INTERNAL_TOKEN: ${PAYFLOW_INTERNAL_TOKEN:-local-internal-token-change-before-deployment}
+      PAYFLOW_ADMIN_EMAIL: ${PAYFLOW_ADMIN_EMAIL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8083'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  wallet-service:
+    build:
+      context: .
+      dockerfile: wallet-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: payflow_wallets
+      DB_USER: payflow_wallet
+      DB_PASSWORD: ${WALLET_DB_PASSWORD:-payflow-wallet-local}
+      MIGRATION_DB_USER: payflow_wallet_migrator
+      MIGRATION_DB_PASSWORD: ${WALLET_MIGRATION_DB_PASSWORD:-payflow-wallet-migrator-local}
+      PAYFLOW_INTERNAL_TOKEN: ${PAYFLOW_INTERNAL_TOKEN:-local-internal-token-change-before-deployment}
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    ports:
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8084'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  transaction-service:
+    build:
+      context: .
+      dockerfile: transaction-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: payflow_transactions
+      DB_USER: payflow_transaction
+      DB_PASSWORD: ${TRANSACTION_DB_PASSWORD:-payflow-transaction-local}
+      MIGRATION_DB_USER: payflow_transaction_migrator
+      MIGRATION_DB_PASSWORD: ${TRANSACTION_MIGRATION_DB_PASSWORD:-payflow-transaction-migrator-local}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYFLOW_JWT_SECRET: ${PAYFLOW_JWT_SECRET:-local-development-secret-change-before-deployment}
     depends_on:
       db:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      backend:
+        condition: service_healthy
     ports:
-      - "8080:8080"
+      - "8085:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8085'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: payflow_payments
+      DB_USER: payflow_payment
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payflow-payment-local}
+      MIGRATION_DB_USER: payflow_payment_migrator
+      MIGRATION_DB_PASSWORD: ${PAYMENT_MIGRATION_DB_PASSWORD:-payflow-payment-migrator-local}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYMENT_EVENTS_TOPIC: payflow.payment.events
+      WALLET_SERVICE_URL: http://wallet-service:8084
+      USER_SERVICE_URL: http://user-service:8083
+      PAYFLOW_INTERNAL_TOKEN: ${PAYFLOW_INTERNAL_TOKEN:-local-internal-token-change-before-deployment}
+      PAYFLOW_JWT_SECRET: ${PAYFLOW_JWT_SECRET:-local-development-secret-change-before-deployment}
+      PAYRESCUE_SWEEP_INTERVAL_MS: ${PAYRESCUE_SWEEP_INTERVAL_MS:-60000}
+      PAYRESCUE_TIMEOUT_MS: ${PAYRESCUE_TIMEOUT_MS:-600000}
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    ports:
+      - "8086:8086"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8086'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
 
   notification-service:
     build:
@@ -71,17 +202,16 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 3306
-      DB_NAME: payflow
-      DB_USER: payflow
-      DB_PASSWORD: ${DB_PASSWORD:-payflow-local}
+      DB_NAME: payflow_notifications
+      DB_USER: payflow_notification
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-payflow-notification-local}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYFLOW_JWT_SECRET: ${PAYFLOW_JWT_SECRET:-local-development-secret-change-before-deployment}
     depends_on:
       db:
         condition: service_healthy
       kafka:
         condition: service_healthy
-      backend:
-        condition: service_started
     ports:
       - "8081:8081"
 
@@ -93,9 +223,9 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 3306
-      DB_NAME: payflow
-      DB_USER: payflow
-      DB_PASSWORD: ${DB_PASSWORD:-payflow-local}
+      DB_NAME: payflow_insights
+      DB_USER: payflow_insights
+      DB_PASSWORD: ${INSIGHTS_DB_PASSWORD:-payflow-insights-local}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYFLOW_JWT_SECRET: ${PAYFLOW_JWT_SECRET:-local-development-secret-change-before-deployment}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -105,8 +235,6 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
-      backend:
-        condition: service_started
     ports:
       - "8082:8082"
 
@@ -115,9 +243,20 @@ services:
       context: ./frontend
     restart: unless-stopped
     depends_on:
-      - backend
-      - insights-service
-      - notification-service
+      backend:
+        condition: service_started
+      user-service:
+        condition: service_healthy
+      wallet-service:
+        condition: service_healthy
+      transaction-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      insights-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
     ports:
       - "3000:80"
 

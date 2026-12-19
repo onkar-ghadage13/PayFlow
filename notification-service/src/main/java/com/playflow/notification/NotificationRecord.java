@@ -14,7 +14,7 @@ public class NotificationRecord {
     @Column(name = "is_read", nullable = false) public boolean read;
 
     protected NotificationRecord() {}
-    NotificationRecord(Long userId, String message, String transactionId, Instant createdAt) {
+    public NotificationRecord(Long userId, String message, String transactionId, Instant createdAt) {
         this.userId = userId; this.message = message; this.transactionId = transactionId; this.createdAt = createdAt;
     }
 }

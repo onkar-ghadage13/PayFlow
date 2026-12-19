@@ -34,6 +34,11 @@ export function AuthProvider({ children }) {
     store.setItem('payflow-user', JSON.stringify(auth.user));
     setUser(auth.user);
   };
+  const updateUser = updated => {
+    const store = localStorage.getItem('payflow-token') ? localStorage : sessionStorage;
+    store.setItem('payflow-user', JSON.stringify(updated));
+    setUser(updated);
+  };
   const logout = () => {
     localStorage.removeItem('payflow-token');
     localStorage.removeItem('payflow-user');
@@ -42,7 +47,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const value = useMemo(() => ({ user, login, register, authenticate, logout }), [user]);
+  const value = useMemo(() => ({ user, login, register, authenticate, updateUser, logout }), [user]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

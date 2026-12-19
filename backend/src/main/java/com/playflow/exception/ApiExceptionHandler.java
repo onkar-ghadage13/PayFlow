@@ -1,12 +1,13 @@
 package com.playflow.exception;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.util.Map;
 
@@ -26,8 +27,20 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of("message", message));
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<Map<String, String>> handleConflict(DataIntegrityViolationException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "This request conflicts with existing data"));
+    @ExceptionHandler(RestClientResponseException.class)
+    ResponseEntity<Map<String, String>> handleServiceResponse(RestClientResponseException exception) {
+        String body = exception.getResponseBodyAsString();
+        String message = "User Service rejected the request";
+        try {
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+            if (json.hasNonNull("message")) message = json.get("message").asText();
+        } catch (Exception ignored) {}
+        return ResponseEntity.status(exception.getStatusCode()).body(Map.of("message", message));
+    }
+
+    @ExceptionHandler(ResourceAccessException.class)
+    ResponseEntity<Map<String, String>> handleServiceUnavailable(ResourceAccessException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("message", "A PayFlow service is temporarily unavailable; retry shortly"));
     }
 }
