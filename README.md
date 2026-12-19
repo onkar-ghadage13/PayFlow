@@ -50,12 +50,12 @@ PayFlow is designed around six core Spring Boot microservices and one compatibil
 | Insights Service | 8082 | Spending read model, limits, and analytics | `payflow_insights` |
 | Compatibility API | 8087 | Authentication, profile, and recipient REST facade | No payment or wallet database access |
 
-```text
+ 
 
 <img width="1418" height="461" alt="image" src="https://github.com/user-attachments/assets/f70c6629-9e3e-456c-bae3-a0308c156db1" />
 
 
-```
+ 
 
 
 ### Service Responsibilities
