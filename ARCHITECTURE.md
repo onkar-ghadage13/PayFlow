@@ -2,6 +2,9 @@
 
 PayFlow is a microservices-based digital wallet and payment platform designed around financial ledger correctness, idempotent payment execution, HOLD fund protection, transactional Kafka outbox publishing, and PayRescue payment recovery.
 
+<img width="1418" height="461" alt="image" src="https://github.com/user-attachments/assets/c35167ab-9390-49a2-bb83-c0ca6ac9b422" />
+
+
 ## Microservices Overview
 
 | Service | Port | Schema | Responsibilities |
