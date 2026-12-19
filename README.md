@@ -1,6 +1,6 @@
 # PayFlow
 
-PayFlow is a demo wallet and transaction platform built to demonstrate idempotent payment processing, double-entry wallet journals, asynchronous Kafka events, transaction recovery, and spending insights. The gateway, transfers, top-ups, and withdrawals are simulated; the application does not move real bank or UPI funds.
+PayFlow is a demo wallet and transaction platform built to demonstrate idempotent payment processing, double-entry wallet journals, asynchronous Kafka events, transaction recovery, and spending insights. The gateway, transfers, top-ups, and withdrawals.
 
 ## Services
 
