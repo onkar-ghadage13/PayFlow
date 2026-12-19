@@ -55,9 +55,6 @@ PayFlow is designed around six core Spring Boot microservices and one compatibil
 <img width="1418" height="461" alt="image" src="https://github.com/user-attachments/assets/f70c6629-9e3e-456c-bae3-a0308c156db1" />
 
 
- 
-
-
 ### Service Responsibilities
 
 **1. User Service**
@@ -89,6 +86,11 @@ Consumes financial events to maintain a separate analytical read model. It suppo
 Provides a REST compatibility layer for authentication, profile, and recipient-related operations without directly accessing payment or wallet databases.
 
 ---
+
+## Database Architecture
+
+<img width="721" height="832" alt="image" src="https://github.com/user-attachments/assets/a9729edd-dccb-418b-b72d-b198f9f27fbb" />
+
 
 ## 🔄 How Microservices Communicate
 
